@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>嘉義市古今地圖套疊比對系統｜桃仔城與現代街道</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f5f0e6;
+        }
+        .font-serif-tc {
+            font-family: 'Noto Serif TC', serif;
+        }
+        #map {
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            background: #e5e0d8;
+        }
+        .leaflet-control-attribution {
+            font-size: 10px !important;
+            background: rgba(255, 255, 255, 0.82) !important;
+            padding: 1px 6px !important;
+            max-width: 65vw;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            border-top-left-radius: 6px;
+        }
+        input[type=range].opacity-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 999px;
+            background: #d6cbb8;
+            outline: none;
+        }
+        input[type=range].opacity-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #9e2a2b;
+            border: 2px solid #fff;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+            cursor: pointer;
+        }
+        #swipe-divider {
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: #9e2a2b;
+            box-shadow: 0 0 8px rgba(0,0,0,0.4);
+            z-index: 900;
+            cursor: ew-resize;
+            display: none;
+        }
+        #swipe-handle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: #9e2a2b;
+            color: #fff;
+            border: 2px solid #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+            font-size: 14px;
+            user-select: none;
+        }
+        .gate-label {
+            background: #9e2a2b;
+            color: #fffaf0;
+            border: 1.5px solid #fff;
+            border-radius: 6px;
+            padding: 2px 7px;
+            font-size: 12px;
+            font-weight: 700;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            white-space: nowrap;
+            text-align: center;
+        }
+        .town-label {
+            color: #5c3a21;
+            font-family: 'Noto Serif TC', serif;
+            font-weight: 700;
+            font-size: 13px;
+            text-shadow: 0 0 4px #fff, 0 0 4px #fff, 0 0 4px #fff;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 頂部導覽列 -->
+    <header class="fixed top-0 left-0 right-0 z-[1000] bg-[#fcf9f2]/95 backdrop-blur-md border-b border-[#e2d7c3] px-3 py-2 shadow-sm">
+        <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="shrink-0 bg-[#9e2a2b] text-[#fffaf0] font-serif-tc font-bold text-xs px-2 py-1 rounded shadow-sm">諸羅</span>
+                <div class="min-w-0">
+                    <h1 class="font-serif-tc font-bold text-[#2c1e16] text-sm sm:text-base truncate">嘉義市古今地圖套疊系統</h1>
+                    <p class="hidden sm:block text-[11px] text-[#7a6855] truncate">內政部臺灣通用電子地圖 × 中研院嘉義百年歷史地圖</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button id="btn-swipe" onclick="toggleSwipe()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[#d6cbb8] bg-white text-[#3d2c22] hover:bg-[#f4ede0] transition flex items-center gap-1 shadow-sm">
+                    <span>⇄</span>
+                    <span id="swipe-text">捲簾：關</span>
+                </button>
+                <button id="btn-drawer" onclick="toggleDrawer()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#2c1e16] text-[#fcf9f2] hover:bg-[#463125] transition flex items-center gap-1 shadow-sm">
+                    <span>☰</span>
+                    <span>圖層設定</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 快速地標跳轉列 -->
+        <div class="max-w-7xl mx-auto mt-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <span class="text-[11px] text-[#7a6855] shrink-0 font-medium">快速定位：</span>
+            <button onclick="flyToSpot(23.4796, 120.4496, 16)" class="shrink-0 px-2.5 py-0.5 rounded-full text-xs bg-[#9e2a2b] text-white font-medium shadow-sm">西門(噴水圓環)</button>
+            <button onclick="flyToSpot(23.4789, 120.4566, 16)" class="shrink-0 px-2.5 py-0.5 rounded-full text-xs bg-[#9e2a2b] text-white font-medium shadow-sm">東門圓環</button>
+            <button onclick="flyToSpot(23.4836, 120.4526, 16)" class="shrink-0 px-2.5 py-0.5 rounded-full text-xs bg-[#9e2a2b] text-white font-medium shadow-sm">北門(民權路)</button>
+            <button onclick="flyToSpot(23.4748, 120.4526, 16)" class="shrink-0 px-2.5 py-0.5 rounded-full text-xs bg-[#9e2a2b] text-white font-medium shadow-sm">南門圓環</button>
+            <button onclick="flyToSpot(23.4792, 120.4411, 16)" class="shrink-0 px-2.5 py-0.5 rounded-full text-xs bg-white border border-[#d6cbb8] text-[#3d2c22] font-medium">嘉義火車站</button>
+            <button onclick="flyToSpot(23.4864, 120.4534, 16)" class="shrink-0 px-2.5 py-0.5 rounded-full text-xs bg-white border border-[#d6cbb8] text-[#3d2c22] font-medium">阿里山林業村/製材所</button>
+            <button onclick="flyToSpot(23.4818, 120.4658, 16)" class="shrink-0 px-2.5 py-0.5 rounded-full text-xs bg-white border border-[#d6cbb8] text-[#3d2c22] font-medium">嘉義公園(神社)</button>
+        </div>
+    </header>
+
+    <!-- 圖磚狀態提示橫幅 -->
+    <div id="tile-alert" class="hidden fixed top-[84px] left-1/2 -translate-x-1/2 z-[1050] bg-[#9e2a2b] text-white text-xs px-3 py-2 rounded-lg shadow-lg flex items-center gap-2 max-w-[92vw]">
+        <span id="tile-alert-msg">目前縮放層級超出該古地圖原始比例尺，請縮小檢視</span>
+        <button onclick="map.setZoom(15); document.getElementById('tile-alert').classList.add('hidden');" class="underline font-bold shrink-0">縮放至最佳比例</button>
+        <button onclick="document.getElementById('tile-alert').classList.add('hidden')" class="ml-1 opacity-80 hover:opacity-100">✕</button>
+    </div>
+
+    <!-- 圖層控制面板 -->
+    <aside id="control-drawer" class="fixed top-[82px] left-3 z-[1000] w-[330px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-155px)] overflow-y-auto bg-[#fcf9f2]/95 backdrop-blur-md border border-[#d6cbb8] rounded-2xl shadow-xl p-3.5 transition-all duration-200">
+        <!-- 透明度滑桿 -->
+        <div class="mb-3 pb-2.5 border-b border-[#e6dccb]">
+            <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-[#9e2a2b]">● 上層古地圖透明度</span>
+                <span id="opacity-val" class="text-xs font-bold bg-[#efe6d5] text-[#5c3a21] px-2 py-0.5 rounded">75%</span>
+            </div>
+            <input id="opacity-slider" type="range" min="0" max="100" value="75" oninput="updateOpacity(this.value)" class="w-full opacity-slider my-1.5">
+            <div class="flex justify-between text-[10px] text-[#7a6855]">
+                <span>0% 純現代街道</span>
+                <span>50% 半透明疊合</span>
+                <span>100% 純古地圖</span>
+            </div>
+        </div>
+
+        <!-- 歷史圖層單選清單 -->
+        <div class="mb-3">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold text-[#2c1e16]">選擇上層歷史底圖（單選切換）</span>
+                <span id="active-layer-badge" class="text-[10px] bg-[#9e2a2b] text-white px-1.5 py-0.5 rounded">1904 堡圖</span>
+            </div>
+            <div id="layer-list" class="space-y-2">
+                <!-- 由 JS 動態生成 -->
+            </div>
+        </div>
+
+        <!-- 向量疊加開關 -->
+        <div class="pt-2.5 border-t border-[#e6dccb] space-y-2">
+            <span class="text-xs font-bold text-[#2c1e16] block">疊加向量輔助線條</span>
+            <label class="flex items-center justify-between text-xs text-[#3d2c22] bg-white px-2.5 py-2 rounded-lg border border-[#e6dccb] cursor-pointer">
+                <span>清代桃仔城池輪廓與四城門</span>
+                <input type="checkbox" id="chk-wall" checked onchange="toggleVectorLayer('wall', this.checked)" class="accent-[#9e2a2b] w-4 h-4">
+            </label>
+            <label class="flex items-center justify-between text-xs text-[#3d2c22] bg-white px-2.5 py-2 rounded-lg border border-[#e6dccb] cursor-pointer">
+                <span>1932 日治時期町名分區界線</span>
+                <input type="checkbox" id="chk-town" checked onchange="toggleVectorLayer('town', this.checked)" class="accent-[#9e2a2b] w-4 h-4">
+            </label>
+        </div>
+    </aside>
+
+    <!-- 底部快捷透明度控制條 -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[1000] bg-[#fcf9f2]/95 backdrop-blur-md border border-[#d6cbb8] rounded-full shadow-lg px-4 py-2 flex items-center gap-3 w-[320px] max-w-[90vw]">
+        <span class="text-xs font-bold text-[#5c3a21] shrink-0">古圖透明度</span>
+        <input id="bottom-opacity-slider" type="range" min="0" max="100" value="75" oninput="updateOpacity(this.value)" class="w-full opacity-slider">
+        <span id="bottom-opacity-val" class="text-xs font-bold text-[#9e2a2b] w-9 text-right shrink-0">75%</span>
+    </div>
+
+    <!-- 捲簾分割線 -->
+    <div id="swipe-divider">
+        <div id="swipe-handle">⇄</div>
+    </div>
+
+    <!-- 地圖容器 -->
+    <div id="map"></div>
+
+    <script>
+        // 1. 初始化地圖
+        const map = L.map('map', {
+            center: [23.4795, 120.4525],
+            zoom: 15,
+            minZoom: 12,
+            maxZoom: 18,
+            zoomControl: false
+        });
+
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+        // 建立獨立圖層窗格 (Pane)
+        map.createPane('modernPane');
+        map.getPane('modernPane').style.zIndex = 200;
+
+        map.createPane('historicalPane');
+        map.getPane('historicalPane').style.zIndex = 300;
+
+        map.createPane('vectorPane');
+        map.getPane('vectorPane').style.zIndex = 450;
+
+        // 2. 現代底圖：內政部國土測繪中心臺灣通用電子地圖
+        const modernBaseLayer = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+            pane: 'modernPane',
+            attribution: '底圖：內政部國土測繪中心｜古圖：中研院 GIS 中心',
+            maxZoom: 18
+        }).addTo(map);
+
+        // 3. 中研院嘉義百年歷史地圖官方 RESTful API 語法
+        // 依中研院 WMTS 規格：部分透明圖磚（如美軍圖、舊航照）副檔名為 png，其餘為 jpg
+        function buildSinicaTileUrl(layerId, imgFormat = 'jpg') {
+            return `https://gis.sinica.edu.tw/chiayi/file-exists.php?img=${layerId}-${imgFormat}-{z}-{x}-{y}`;
+        }
+
+        const historicalLayersConfig = [
+            {
+                id: 'JM20K_1904',
+                shortName: '1904 堡圖',
+                name: '1904 日治臺灣堡圖（明治版）',
+                badge: '1:20,000',
+                desc: '1906年梅山大地震拆除城牆前的最後實測圖，完整保留桃形城牆與護城河。',
+                url: buildSinicaTileUrl('JM20K_1904', 'jpg'),
+                maxNativeZoom: 16
+            },
+            {
+                id: 'Chiayi_0.6K_1906A',
+                shortName: '1906 城內圖',
+                name: '1906 嘉義城內圖（地震前實測）',
+                badge: '1:600 超精細',
+                desc: '1906年測繪的嘉義城內超大比例尺地圖，連街屋、廟宇與城門細節都清晰可見。',
+                url: buildSinicaTileUrl('Chiayi_0.6K_1906A', 'jpg'),
+                maxNativeZoom: 18
+            },
+            {
+                id: 'JM25K_1921',
+                shortName: '1921 地形圖',
+                name: '1921 日治二萬五千分之一地形圖',
+                badge: '1:25,000',
+                desc: '城牆拆除並實施市區改正後的棋盤格街道，阿里山鐵路與製材所已建成。',
+                url: buildSinicaTileUrl('JM25K_1921', 'jpg'),
+                maxNativeZoom: 16
+            },
+            {
+                id: 'Chiayi_6K_1933',
+                shortName: '1933 計畫圖',
+                name: '1933 嘉義市區計畫平面圖',
+                badge: '1:6,000 高精度',
+                desc: '街廓與公共設施極為精細的都市計畫實測圖，可清楚辨識各町街區與官署。',
+                url: buildSinicaTileUrl('Chiayi_6K_1933', 'jpg'),
+                maxNativeZoom: 17
+            },
+            {
+                id: 'chiayi_1943',
+                shortName: '1943 都市計畫圖',
+                name: '1943 嘉義都市計畫平面圖',
+                badge: '二戰時期日治末期',
+                desc: '1943年測繪之嘉義都市計畫圖，反映二戰末期嘉義市區街廓與防空擴張前夕樣貌。',
+                url: buildSinicaTileUrl('chiayi_1943', 'png'),
+                maxNativeZoom: 17
+            },
+            {
+                id: 'AMCityPlan_1945',
+                shortName: '1945 美軍城市圖',
+                name: '1945 美軍繪製臺灣城市地圖（嘉義）',
+                badge: '二戰末期美軍圖',
+                desc: '1945年美軍陸軍製圖局（AMS）測繪之嘉義市區圖，英文標註鐵道、製材所、學校與重要建築。',
+                url: buildSinicaTileUrl('AMCityPlan_1945', 'png'),
+                maxNativeZoom: 17
+            },
+            {
+                id: 'Chiayi_aerialphoto_1945',
+                shortName: '1945 舊航照',
+                name: '1945 嘉義市舊航照影像',
+                badge: '真實航空照片',
+                desc: '1945年美軍偵察機拍攝的嘉義市高空黑白實景航照，可直接對照屋舍紋理。',
+                url: buildSinicaTileUrl('Chiayi_aerialphoto_1945', 'png'),
+                maxNativeZoom: 17
+            },
+            {
+                id: 'VECTOR_ONLY',
+                shortName: '純向量模式',
+                name: '僅顯示清代城池與日治町名向量',
+                badge: '純向量無影像',
+                desc: '不載入歷史影像圖磚，僅以半透明色塊與線條在現代地圖上標示古今界線。',
+                url: null,
+                maxNativeZoom: 18
+            }
+        ];
+
+        let currentLayerId = 'JM20K_1904';
+        let currentHistoricalLayer = null;
+        let currentOpacity = 0.75;
+        let tileErrorCount = 0;
+
+        // 切換上層歷史圖層（支援 png / jpg 自動備援切換）
+        function selectHistoricalLayer(layerId) {
+            currentLayerId = layerId;
+            tileErrorCount = 0;
+            document.getElementById('tile-alert').classList.add('hidden');
+
+            if (currentHistoricalLayer) {
+                map.removeLayer(currentHistoricalLayer);
+                currentHistoricalLayer = null;
+            }
+
+            const cfg = historicalLayersConfig.find(item => item.id === layerId);
+            if (cfg) {
+                document.getElementById('active-layer-badge').textContent = cfg.shortName;
+            }
+
+            if (cfg && cfg.url) {
+                let fallbackTried = false;
+                currentHistoricalLayer = L.tileLayer(cfg.url, {
+                    pane: 'historicalPane',
+                    opacity: currentOpacity,
+                    maxZoom: 18,
+                    maxNativeZoom: cfg.maxNativeZoom
+                });
+
+                currentHistoricalLayer.on('tileerror', function() {
+                    tileErrorCount++;
+                    // 若 png 格式失敗，自動切換為 jpg 重試一次（反之亦然）
+                    if (tileErrorCount >= 4 && !fallbackTried) {
+                        fallbackTried = true;
+                        tileErrorCount = 0;
+                        const altUrl = cfg.url.includes('-png-')
+                            ? cfg.url.replace('-png-', '-jpg-')
+                            : cfg.url.replace('-jpg-', '-png-');
+                        currentHistoricalLayer.setUrl(altUrl);
+                        return;
+                    }
+                    if (tileErrorCount >= 8) {
+                        document.getElementById('tile-alert').classList.remove('hidden');
+                    }
+                });
+
+                currentHistoricalLayer.addTo(map);
+                if (isSwipeActive) {
+                    updateSwipeClip();
+                }
+            }
+
+            renderLayerList();
+        }
+
+        // 渲染圖層選擇卡片
+        function renderLayerList() {
+            const container = document.getElementById('layer-list');
+            container.innerHTML = historicalLayersConfig.map(item => {
+                const active = item.id === currentLayerId;
+                return `
+                    <div onclick="selectHistoricalLayer('${item.id}')"
+                         class="p-2.5 rounded-xl border cursor-pointer transition ${active ? 'bg-[#f6ede0] border-[#9e2a2b] shadow-sm' : 'bg-white border-[#e6dccb] hover:bg-[#faf6ee]'}">
+                        <div class="flex items-center justify-between gap-1 mb-1">
+                            <span class="text-xs font-bold ${active ? 'text-[#9e2a2b]' : 'text-[#2c1e16]'}">${item.name}</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded ${active ? 'bg-[#9e2a2b] text-white' : 'bg-[#efe6d5] text-[#5c3a21]'} shrink-0">${item.badge}</span>
+                        </div>
+                        <p class="text-[11px] text-[#6b5a49] leading-relaxed">${item.desc}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 4. 內建向量圖層：清代桃仔城池輪廓與四城門
+        const wallGroup = L.layerGroup().addTo(map);
+
+        const cityWallCoords = [
+            [23.4836, 120.4526], // 北門
+            [23.4832, 120.4552],
+            [23.4812, 120.4567],
+            [23.4789, 120.4566], // 東門
+            [23.4765, 120.4556],
+            [23.4749, 120.4541],
+            [23.4748, 120.4526], // 南門
+            [23.4754, 120.4503],
+            [23.4773, 120.4494],
+            [23.4796, 120.4496], // 西門（桃尖處）
+            [23.4818, 120.4505],
+            [23.4836, 120.4526]
+        ];
+
+        L.polygon(cityWallCoords, {
+            pane: 'vectorPane',
+            color: '#3b82f6',
+            weight: 10,
+            opacity: 0.25,
+            fill: false
+        }).addTo(wallGroup);
+
+        L.polygon(cityWallCoords, {
+            pane: 'vectorPane',
+            color: '#9e2a2b',
+            weight: 3,
+            dashArray: '6, 5',
+            fillColor: '#9e2a2b',
+            fillOpacity: 0.06
+        }).addTo(wallGroup).bindPopup('<b>清代嘉義縣城（桃仔城）</b><br>始建於1704年（康熙43年），因城形如桃而得名。1906年梅山地震後拆除闢建為今日市區道路。');
+
+        const gates = [
+            { name: '西門｜襟山門', pos: [23.4796, 120.4496], desc: '今中山路、文化路交會之「中央噴水圓環」，昔日通往笨港與府城之要道。' },
+            { name: '東門｜迎春門', pos: [23.4789, 120.4566], desc: '今公明路、東門圓環一帶，為通往山區與竹崎之門戶。' },
+            { name: '北門｜拱辰門', pos: [23.4836, 120.4526], desc: '今民權路與吳鳳北路口附近，鄰近北門驛與阿里山林業基地。' },
+            { name: '南門｜崇陽門', pos: [23.4748, 120.4526], desc: '今民族路與共和路、南門圓環一帶，昔日通往臺南府城官道。' }
+        ];
+
+        gates.forEach(g => {
+            const icon = L.divIcon({
+                className: '',
+                html: `<div class="gate-label">${g.name.split('｜')[0]}</div>`,
+                iconSize: [44, 24],
+                iconAnchor: [22, 12]
+            });
+            L.marker(g.pos, { icon, pane: 'vectorPane' }).addTo(wallGroup)
+                .bindPopup(`<div class="text-xs"><strong class="text-[#9e2a2b] text-sm">${g.name}</strong><p class="mt-1 text-gray-700">${g.desc}</p></div>`);
+        });
+
+        // 5. 內建向量圖層：1932 日治時期主要町名分區
+        const townGroup = L.layerGroup().addTo(map);
+        const towns = [
+            { name: '榮町', bounds: [[23.4785, 120.4430], [23.4815, 120.4495]], desc: '今中山路西段至火車站前，日治時期最繁華的商業金融街區（嘉義銀座）。' },
+            { name: '西門町', bounds: [[23.4760, 120.4465], [23.4795, 120.4505]], desc: '今文化路、國華街與蘭井街一帶，昔日西門外商業與戲院聚集地。' },
+            { name: '元町', bounds: [[23.4780, 120.4505], [23.4815, 120.4540]], desc: '今中央噴水圓環以東、公明路與光華路一帶，城內核心行政與商業區。' },
+            { name: '北門町', bounds: [[23.4815, 120.4495], [23.4855, 120.4545]], desc: '今民權路以北至北門車站周邊，鄰近製材工場與林業聚落。' },
+            { name: '東門町', bounds: [[23.4775, 120.4540], [23.4815, 120.4585]], desc: '今東門圓環、安和街與維新路一帶。' },
+            { name: '南門町', bounds: [[23.4740, 120.4500], [23.4780, 120.4545]], desc: '今民族路、崇文街與南門圓環周邊。' },
+            { name: '朝日町', bounds: [[23.4740, 120.4545], [23.4775, 120.4600]], desc: '今垂楊路東段、啟明路一帶，日治時期設有嘉義高等女學校等文教設施。' },
+            { name: '新高町', bounds: [[23.4815, 120.4545], [23.4865, 120.4630]], desc: '今林森東路、嘉義公園與植物園一帶，設有嘉義神社與林業試驗場。' }
+        ];
+
+        towns.forEach(t => {
+            L.rectangle(t.bounds, {
+                pane: 'vectorPane',
+                color: '#7c5836',
+                weight: 1,
+                dashArray: '4, 4',
+                fillColor: '#d4a373',
+                fillOpacity: 0.08
+            }).addTo(townGroup).bindPopup(`<div class="text-xs"><strong class="text-[#5c3a21] text-sm">日治町名：${t.name}</strong><p class="mt-1 text-gray-700">${t.desc}</p></div>`);
+
+            const centerLat = (t.bounds[0][0] + t.bounds[1][0]) / 2;
+            const centerLng = (t.bounds[0][1] + t.bounds[1][1]) / 2;
+            const labelIcon = L.divIcon({
+                className: '',
+                html: `<div class="town-label">${t.name}</div>`,
+                iconSize: [50, 20],
+                iconAnchor: [25, 10]
+            });
+            L.marker([centerLat, centerLng], { icon: labelIcon, interactive: false, pane: 'vectorPane' }).addTo(townGroup);
+        });
+
+        // 6. 透明度與向量開關控制
+        function updateOpacity(val) {
+            currentOpacity = val / 100;
+            document.getElementById('opacity-slider').value = val;
+            document.getElementById('bottom-opacity-slider').value = val;
+            document.getElementById('opacity-val').textContent = val + '%';
+            document.getElementById('bottom-opacity-val').textContent = val + '%';
+            if (currentHistoricalLayer) {
+                currentHistoricalLayer.setOpacity(currentOpacity);
+            }
+        }
+
+        function toggleVectorLayer(type, visible) {
+            const target = type === 'wall' ? wallGroup : townGroup;
+            if (visible) {
+                map.addLayer(target);
+            } else {
+                map.removeLayer(target);
+            }
+        }
+
+        function flyToSpot(lat, lng, zoom) {
+            map.flyTo([lat, lng], zoom, { duration: 0.8 });
+            if (window.innerWidth < 640) {
+                document.getElementById('control-drawer').classList.add('hidden');
+            }
+        }
+
+        function toggleDrawer() {
+            const drawer = document.getElementById('control-drawer');
+            drawer.classList.toggle('hidden');
+        }
+
+        if (window.innerWidth < 640) {
+            document.getElementById('control-drawer').classList.add('hidden');
+        }
+
+        // 7. 捲簾比對模式
+        let isSwipeActive = false;
+        let swipeX = window.innerWidth / 2;
+        const divider = document.getElementById('swipe-divider');
+
+        function toggleSwipe() {
+            isSwipeActive = !isSwipeActive;
+            const btnText = document.getElementById('swipe-text');
+            if (isSwipeActive) {
+                swipeX = window.innerWidth / 2;
+                divider.style.display = 'block';
+                divider.style.left = swipeX + 'px';
+                btnText.textContent = '捲簾：開';
+                updateSwipeClip();
+            } else {
+                divider.style.display = 'none';
+                btnText.textContent = '捲簾：關';
+                if (currentHistoricalLayer && currentHistoricalLayer.getContainer()) {
+                    currentHistoricalLayer.getContainer().style.clip = '';
+                }
+            }
+        }
+
+        function updateSwipeClip() {
+            if (!isSwipeActive || !currentHistoricalLayer) return;
+            const container = currentHistoricalLayer.getContainer();
+            if (!container) return;
+            const nw = map.containerPointToLayerPoint([0, 0]);
+            const se = map.containerPointToLayerPoint([swipeX, window.innerHeight]);
+            container.style.clip = `rect(${nw.y}px, ${se.x}px, ${se.y}px, ${nw.x}px)`;
+        }
+
+        let isDragging = false;
+        divider.addEventListener('mousedown', () => isDragging = true);
+        divider.addEventListener('touchstart', () => isDragging = true, { passive: true });
+        window.addEventListener('mouseup', () => isDragging = false);
+        window.addEventListener('touchend', () => isDragging = false);
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging || !isSwipeActive) return;
+            swipeX = Math.max(20, Math.min(window.innerWidth - 20, e.clientX));
+            divider.style.left = swipeX + 'px';
+            updateSwipeClip();
+        });
+
+        window.addEventListener('touchmove', (e) => {
+            if (!isDragging || !isSwipeActive) return;
+            swipeX = Math.max(20, Math.min(window.innerWidth - 20, e.touches[0].clientX));
+            divider.style.left = swipeX + 'px';
+            updateSwipeClip();
+        }, { passive: true });
+
+        map.on('move zoom', updateSwipeClip);
+
+        // 啟動預設圖層
+        selectHistoricalLayer('JM20K_1904');
+    </script>
+</body>
+</html>
